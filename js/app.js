@@ -18,6 +18,30 @@ let currentColor = "";
 
 let collected = 0;
 
+function normalizeStr(val) {
+    return String(val ?? "").trim().toLowerCase();
+}
+
+function findMissionItems(code) {
+    if (!code) return [];
+    const norm = normalizeStr(code);
+    return window.missionMap.get(norm) || window.missionMap.get(code) || [];
+}
+
+function findExactVariant(missionItems, itemCode, color, size) {
+    if (!missionItems || !Array.isArray(missionItems)) return null;
+    const normCode = normalizeStr(itemCode);
+    const normColor = normalizeStr(color);
+    const normSize = normalizeStr(size);
+
+    return missionItems.find(item => {
+        const itemCodeMatch = !normCode || normalizeStr(item.itemCode) === normCode;
+        const colorMatch = normalizeStr(item.color) === normColor;
+        const sizeMatch = normalizeStr(item.size) === normSize;
+        return itemCodeMatch && colorMatch && sizeMatch;
+    }) || null;
+}
+
 // =========================
 // Dashboard & Progress UI
 // =========================
@@ -115,8 +139,11 @@ window.searchBarcode = function (barcode) {
 
     if (product) {
         itemCode = product.itemCode;
-    } else if (window.missionMap.has(barcode)) {
-        itemCode = barcode;
+    } else {
+        const directItems = findMissionItems(barcode);
+        if (directItems.length > 0) {
+            itemCode = barcode;
+        }
     }
 
     if (!itemCode) {
@@ -140,7 +167,7 @@ window.searchBarcode = function (barcode) {
 
     }
 
-    const missionItems = window.missionMap.get(itemCode);
+    const missionItems = findMissionItems(itemCode);
 
     if (!missionItems || missionItems.length === 0) {
 
@@ -163,56 +190,54 @@ window.searchBarcode = function (barcode) {
 
     }
 
-    if (itemCodeValue) itemCodeValue.textContent = itemCode;
-    if (colorValue) colorValue.textContent = "-----";
-    if (sizeValue) sizeValue.textContent = "-----";
-    const defaultTo = missionItems[0]?.to || "-----";
-    if (toValue) toValue.textContent = defaultTo || "-----";
-
     currentResults = missionItems;
-    currentColor = "";
 
     if (colorOptions) colorOptions.innerHTML = "";
     if (sizeOptions) sizeOptions.innerHTML = "";
 
     if (optionsBox) optionsBox.style.display = "block";
 
-    const colors = [...new Set(
+    // When scanned via product barcode, exact Item Code + Color + Size are all known!
+    if (product && product.color && product.size) {
+        const exactVariant = findExactVariant(missionItems, product.itemCode, product.color, product.size);
+        if (exactVariant) {
+            if (itemCodeValue) itemCodeValue.textContent = exactVariant.itemCode;
+            if (colorValue) colorValue.textContent = exactVariant.color;
+            if (sizeValue) sizeValue.textContent = exactVariant.size;
+            if (toValue) toValue.textContent = exactVariant.to || "—";
 
-        missionItems.map(item => item.color)
+            currentColor = exactVariant.color;
 
-    )];
+            renderColorButtons(missionItems, exactVariant.color);
+            showSizes(missionItems, exactVariant.color, exactVariant.size);
+
+            setStatus("🟢 FOUND", "found");
+            window.onScanSuccess?.();
+
+            if (barcodeInput) {
+                barcodeInput.value = "";
+                barcodeInput.focus();
+            }
+
+            return;
+        }
+    }
+
+    // When manual Item Code entered, or barcode not matching a specific mission variant directly:
+    // Display itemCode, reset Color, Size and To to placeholder until worker picks exact variant.
+    if (itemCodeValue) itemCodeValue.textContent = missionItems[0].itemCode || itemCode;
+    if (colorValue) colorValue.textContent = "-----";
+    if (sizeValue) sizeValue.textContent = "-----";
+    if (toValue) toValue.textContent = "-----";
+    currentColor = "";
+
+    const colors = [...new Set(missionItems.map(item => item.color))];
 
     if (colors.length === 1) {
-
+        renderColorButtons(missionItems, colors[0]);
         showSizes(missionItems, colors[0]);
-
     } else {
-
-        colors.forEach(color => {
-
-            const btn = document.createElement("button");
-
-            btn.textContent = color;
-
-            btn.className = "color-btn";
-
-            btn.onclick = () => {
-
-                document
-                    .querySelectorAll(".color-btn")
-                    .forEach(b => b.classList.remove("active"));
-
-                btn.classList.add("active");
-
-                showSizes(missionItems, color);
-
-            };
-
-            if (colorOptions) colorOptions.appendChild(btn);
-
-        });
-
+        renderColorButtons(missionItems, "");
     }
 
     setStatus("🟢 FOUND", "found");
@@ -225,7 +250,36 @@ window.searchBarcode = function (barcode) {
 
 };
 
-function showSizes(results, color) {
+function renderColorButtons(missionItems, activeColor) {
+    if (!colorOptions) return;
+    colorOptions.innerHTML = "";
+
+    const colors = [...new Set(missionItems.map(item => item.color))];
+
+    colors.forEach(color => {
+        const btn = document.createElement("button");
+        btn.textContent = color;
+        btn.className = "color-btn";
+
+        if (activeColor && normalizeStr(color) === normalizeStr(activeColor)) {
+            btn.classList.add("active");
+        }
+
+        btn.onclick = () => {
+            document
+                .querySelectorAll(".color-btn")
+                .forEach(b => b.classList.remove("active"));
+
+            btn.classList.add("active");
+
+            showSizes(missionItems, color);
+        };
+
+        colorOptions.appendChild(btn);
+    });
+}
+
+function showSizes(results, color, preselectSize = null) {
     selectedCount = 0;
 
     if (confirmBtn) {
@@ -238,59 +292,86 @@ function showSizes(results, color) {
     currentColor = color;
 
     if (colorValue) colorValue.textContent = color;
-    const matchingVariant = results.find(item => item.color === color);
-    if (toValue && matchingVariant) {
-        toValue.textContent = matchingVariant.to || "-----";
-    }
     if (sizeOptions) sizeOptions.innerHTML = "";
 
-    const sizes = [...new Set(
-        results
-            .filter(item => item.color === color)
-            .map(item => item.size)
-    )];
+    const colorItems = results.filter(item => normalizeStr(item.color) === normalizeStr(color));
+    const sizes = [...new Set(colorItems.map(item => item.size))];
+
+    if (sizes.length === 1) {
+        const exact = colorItems[0];
+        if (sizeValue) sizeValue.textContent = exact.size;
+        if (toValue) toValue.textContent = exact.to || "—";
+    } else if (preselectSize) {
+        const exact = findExactVariant(colorItems, itemCodeValue?.textContent, color, preselectSize);
+        if (exact) {
+            if (sizeValue) sizeValue.textContent = exact.size;
+            if (toValue) toValue.textContent = exact.to || "—";
+        } else {
+            if (sizeValue) sizeValue.textContent = "-----";
+            if (toValue) toValue.textContent = "-----";
+        }
+    } else {
+        if (sizeValue) sizeValue.textContent = "-----";
+        if (toValue) toValue.textContent = "-----";
+    }
 
     sizes.forEach(size => {
-
         const btn = document.createElement("button");
-
         btn.className = "size-btn";
         btn.dataset.size = size;
 
-        const variant = results.find(item => item.color === color && item.size === size);
+        const variant = colorItems.find(item => normalizeStr(item.size) === normalizeStr(size));
 
         if (variant && variant.scannedQty >= variant.requiredQty) {
-
             btn.classList.add("collected");
-
             btn.disabled = true;
-
         }
 
         btn.textContent = variant ? `${size} (${variant.scannedQty}/${variant.requiredQty})` : size;
 
-        btn.dataset.selected = "false";
+        if (preselectSize && normalizeStr(size) === normalizeStr(preselectSize) && !btn.disabled) {
+            btn.dataset.selected = "true";
+            btn.classList.add("selected");
+            selectedCount++;
+            if (confirmBtn) {
+                confirmBtn.disabled = false;
+                confirmBtn.textContent = `✅ Confirm (${selectedCount})`;
+            }
+        } else {
+            btn.dataset.selected = "false";
+        }
 
         btn.onclick = () => {
-
             if (btn.disabled) return;
 
             if (btn.dataset.selected === "false") {
-
                 btn.dataset.selected = "true";
-
                 btn.classList.add("selected");
-
                 selectedCount++;
 
+                // When user selects a specific size, exact Item Code + Color + Size are all known!
+                const exact = findExactVariant(currentResults, itemCodeValue?.textContent, currentColor, size);
+                if (exact) {
+                    if (sizeValue) sizeValue.textContent = exact.size;
+                    if (toValue) toValue.textContent = exact.to || "—";
+                }
             } else {
-
                 btn.dataset.selected = "false";
-
                 btn.classList.remove("selected");
-
                 selectedCount--;
 
+                const remainingSelected = document.querySelectorAll(".size-btn.selected");
+                if (remainingSelected.length === 0) {
+                    if (sizeValue) sizeValue.textContent = "-----";
+                    if (toValue) toValue.textContent = "-----";
+                } else {
+                    const lastSelectedSize = remainingSelected[remainingSelected.length - 1].dataset.size;
+                    const exact = findExactVariant(currentResults, itemCodeValue?.textContent, currentColor, lastSelectedSize);
+                    if (exact) {
+                        if (sizeValue) sizeValue.textContent = exact.size;
+                        if (toValue) toValue.textContent = exact.to || "—";
+                    }
+                }
             }
 
             if (confirmBtn) {
@@ -302,34 +383,25 @@ function showSizes(results, color) {
                     confirmBtn.textContent = "✅ Confirm Selection";
                 }
             }
-
         };
 
         if (sizeOptions) sizeOptions.appendChild(btn);
-
     });
-
 }
 
 if (confirmBtn) {
     confirmBtn.addEventListener("click", () => {
-
         const selectedButtons = document.querySelectorAll(".size-btn.selected");
 
         if (selectedButtons.length === 0) {
-
             alert("Choose at least one size");
-
             return;
-
         }
 
         selectedButtons.forEach(btn => {
-
             selectedCount = 0;
 
             confirmBtn.disabled = true;
-
             confirmBtn.textContent = "✅ Confirm Selection";
 
             if (barcodeInput) {
@@ -338,11 +410,11 @@ if (confirmBtn) {
             }
 
             const size = btn.dataset.size || btn.textContent;
-            const variant = currentResults.find(item => item.color === currentColor && item.size === size);
+            const variant = findExactVariant(currentResults, itemCodeValue?.textContent, currentColor, size);
 
             if (variant) {
                 if (toValue) {
-                    toValue.textContent = variant.to || "-----";
+                    toValue.textContent = variant.to || "—";
                 }
 
                 if (variant.scannedQty < variant.requiredQty) {
@@ -370,13 +442,11 @@ if (confirmBtn) {
                 window.updateDashboard();
                 window.updateLastScanned(`${variant.itemCode}-${variant.color}-${variant.size}`);
             }
-
         });
 
         if (counterText) {
             counterText.textContent = `${collected} / ${window.missionTotalRequired || window.excelData.length}`;
         }
-
     });
 }
 

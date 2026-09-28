@@ -17,6 +17,10 @@ window.missionFileName = "";
 window.missionSheetName = "Sheet1";
 window.missionHeaders = [];
 
+function normalizeStr(val) {
+    return String(val ?? "").trim().toLowerCase();
+}
+
 // =========================
 // تحميل قاعدة البيانات الأساسية تلقائياً
 // =========================
@@ -140,7 +144,10 @@ function readMissionFile(event) {
                 }
             }
 
-            const key = `${itemCode}|${color}|${size}`;
+            const normCode = normalizeStr(itemCode);
+            const normColor = normalizeStr(color);
+            const normSize = normalizeStr(size);
+            const key = `${normCode}|${normColor}|${normSize}`;
 
             let variant = variantMap.get(key);
             if (!variant) {
@@ -148,7 +155,14 @@ function readMissionFile(event) {
                     itemCode,
                     color,
                     size,
-                    to: toDestination || "",
+                    normItemCode: normCode,
+                    normColor: normColor,
+                    normSize: normSize,
+                    toDestinations: toDestination ? [toDestination] : [],
+                    get to() {
+                        const unique = [...new Set((this.toDestinations || []).filter(Boolean))];
+                        return unique.join(" / ");
+                    },
                     requiredQty: 0,
                     scannedQty: 0,
                     sourceRow: { ...row, "Item Code": itemCode, Color: color, Size: size }
@@ -156,12 +170,18 @@ function readMissionFile(event) {
                 variantMap.set(key, variant);
                 window.missionItems.push(variant);
 
-                if (!window.missionMap.has(itemCode)) {
-                    window.missionMap.set(itemCode, []);
+                if (!window.missionMap.has(normCode)) {
+                    window.missionMap.set(normCode, []);
                 }
-                window.missionMap.get(itemCode).push(variant);
-            } else if (!variant.to && toDestination) {
-                variant.to = toDestination;
+                window.missionMap.get(normCode).push(variant);
+
+                if (itemCode !== normCode && !window.missionMap.has(itemCode)) {
+                    window.missionMap.set(itemCode, window.missionMap.get(normCode));
+                }
+            } else {
+                if (toDestination && !variant.toDestinations.includes(toDestination)) {
+                    variant.toDestinations.push(toDestination);
+                }
             }
 
             variant.requiredQty += qty;
