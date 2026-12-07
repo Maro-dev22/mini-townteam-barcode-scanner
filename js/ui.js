@@ -1,21 +1,556 @@
 const overlay = document.getElementById("cameraOverlay");
 
 // =========================
-// Open Camera Overlay
+// Camera Overlay Controls
 // =========================
+
+function syncScannerStageActive(isActive) {
+  const stage = document.querySelector(".scanner-stage");
+  const stateText = document.getElementById("scannerStateText");
+  if (stage) {
+    stage.classList.toggle("is-active", isActive);
+  }
+  if (stateText) {
+    stateText.textContent = isActive ? "Scanner Active" : "Scanner Ready";
+  }
+}
 
 function openCameraOverlay() {
-
- overlay.classList.add("show");
-
+  if (overlay) {
+    overlay.classList.add("show");
+  }
+  syncScannerStageActive(true);
 }
-
-// =========================
-// Close Camera Overlay
-// =========================
 
 function closeCameraOverlay() {
-
- overlay.classList.remove("show");
-
+  if (overlay) {
+    overlay.classList.remove("show");
+  }
+  syncScannerStageActive(false);
 }
+
+// =========================
+// App UI Enhancements
+// =========================
+
+document.addEventListener("DOMContentLoaded", () => {
+  const appFrame = document.getElementById("appFrame");
+  const viewTabs = document.querySelectorAll(".view-tab[data-tab]");
+  const scannerView = document.getElementById("scanner");
+  const historyView = document.getElementById("history");
+  const backToScannerBtn = document.getElementById("backToScannerBtn");
+  const lastScannedBtn = document.getElementById("lastScannedBtn");
+  const brandLink = document.querySelector(".brand[data-nav='scanner']");
+
+  const missionFileInput = document.getElementById("missionFile");
+  const missionPill = document.getElementById("missionPill");
+  const missionFileLabel = document.getElementById("missionFileLabel");
+  const idleHintText = document.getElementById("idleHintText");
+
+  const barcodeInput = document.getElementById("barcodeInput");
+  const manualInputWrap = document.getElementById("manualInputWrap");
+  const manualToggleBtn = document.getElementById("manualToggleBtn");
+  const focusInputBtn = document.getElementById("focusInputBtn");
+  const scanBtn = document.getElementById("scanBtn");
+
+  const productCard = document.getElementById("productCard");
+  const statusEl = document.getElementById("status");
+  const statusBadgeIcon = document.getElementById("statusBadgeIcon");
+  const matchTag = document.getElementById("matchTag");
+  const productIdleState = document.getElementById("productIdleState");
+  const notFoundBanner = document.getElementById("notFoundBanner");
+  const notFoundTitle = document.getElementById("notFoundTitle");
+  const notFoundSubtitle = document.getElementById("notFoundSubtitle");
+  const alreadyScannedBanner = document.getElementById("alreadyScannedBanner");
+  const productDetailsBody = document.getElementById("productDetailsBody");
+  const itemCodeValue = document.getElementById("itemCodeValue");
+  const productImageWrap = document.getElementById("productImageWrap");
+  const productImage = document.getElementById("productImage");
+  const productDetailsContent = document.querySelector(".product-details-content");
+  const optionsBox = document.getElementById("optionsBox");
+  const sizeOptions = document.getElementById("sizeOptions");
+
+  const counterEl = document.getElementById("counter");
+  const progressPercent = document.getElementById("progressPercent");
+
+  const historyList = document.getElementById("historyList");
+  const historyEmptyState = document.getElementById("historyEmptyState");
+  const historyTabCount = document.getElementById("historyTabCount");
+  const historySummaryText = document.getElementById("historySummaryText");
+
+  const historyEntries = [];
+  let isSyncingStatus = false;
+
+  // Official MINI TOWNTEAM product image test, keyed by the resolved Item Code.
+  const officialProductImages = {
+    "SHO26SSFH78198MB1": "https://mini-townteam.com/cdn/shop/files/4_6ba8e9b5-2d03-4e36-a166-9118cdacaa8a.jpg?v=1781102645",
+  };
+
+  const ICONS = {
+    idle: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`,
+    found: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="8.5 12.5 11 15 16 9.5"/></svg>`,
+    notFound: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>`,
+    already: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
+  };
+
+  // -------------------------
+  // View Switching (Scanner / History)
+  // -------------------------
+  function switchView(target) {
+    const isHistory = target === "history";
+    if (appFrame) {
+      appFrame.dataset.activeView = target;
+    }
+
+    viewTabs.forEach((tab) => {
+      const active = tab.dataset.tab === target;
+      tab.classList.toggle("active", active);
+      if (active) {
+        tab.setAttribute("aria-current", "page");
+      } else {
+        tab.removeAttribute("aria-current");
+      }
+    });
+
+    if (scannerView && historyView) {
+      scannerView.hidden = isHistory;
+      scannerView.classList.toggle("active", !isHistory);
+      historyView.hidden = !isHistory;
+      historyView.classList.toggle("active", isHistory);
+    }
+  }
+
+  viewTabs.forEach((tab) => {
+    tab.addEventListener("click", () => switchView(tab.dataset.tab));
+  });
+
+  backToScannerBtn?.addEventListener("click", () => switchView("scanner"));
+  lastScannedBtn?.addEventListener("click", () => switchView("history"));
+  brandLink?.addEventListener("click", (e) => {
+    e.preventDefault();
+    switchView("scanner");
+  });
+
+  // -------------------------
+  // Manual Input Focus Helpers
+  // -------------------------
+  function focusManualBarcodeInput() {
+    if (!barcodeInput) return;
+    if (manualInputWrap?.hidden) {
+      manualInputWrap.hidden = false;
+      manualToggleBtn?.setAttribute("aria-expanded", "true");
+      manualToggleBtn?.setAttribute("aria-label", "Hide manual barcode input");
+    }
+    barcodeInput.focus();
+    barcodeInput.select?.();
+  }
+
+  manualToggleBtn?.addEventListener("click", () => {
+    if (!manualInputWrap) {
+      focusManualBarcodeInput();
+      return;
+    }
+
+    const shouldOpen = manualInputWrap.hidden;
+    manualInputWrap.hidden = !shouldOpen;
+    manualToggleBtn.setAttribute("aria-expanded", String(shouldOpen));
+    manualToggleBtn.setAttribute("aria-label", shouldOpen ? "Hide manual barcode input" : "Show manual barcode input");
+
+    if (shouldOpen) {
+      focusManualBarcodeInput();
+    }
+  });
+  focusInputBtn?.addEventListener("click", focusManualBarcodeInput);
+
+  // -------------------------
+  // Mission File Feedback & Counter Sync
+  // -------------------------
+  function nudgeMissionPill() {
+    if (!missionPill || (window.missionMap && window.missionMap.size > 0)) return;
+    missionPill.classList.remove("needs-file");
+    void missionPill.offsetWidth;
+    missionPill.classList.add("needs-file");
+  }
+
+  scanBtn?.addEventListener("click", () => {
+    if (window.missionMap && window.missionMap.size === 0) {
+      nudgeMissionPill();
+    }
+  });
+
+  barcodeInput?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && window.missionMap && window.missionMap.size === 0) {
+      nudgeMissionPill();
+    }
+  });
+
+  function syncProgressPercent() {
+    if (!progressPercent) return;
+    const total = window.excelData ? window.excelData.length : 0;
+    const text = counterEl ? counterEl.textContent : "0 / 0";
+    const collectedCount = parseInt(text.split("/")[0], 10) || 0;
+    const pct = total > 0 ? Math.round((collectedCount / total) * 100) : 0;
+    progressPercent.textContent = `${pct}%`;
+  }
+
+  if (missionFileInput) {
+    missionFileInput.addEventListener("change", () => {
+      const file = missionFileInput.files && missionFileInput.files[0];
+      if (!file) return;
+
+      // excel.js parses asynchronously via FileReader; check shortly after load completes
+      let attempts = 0;
+      const poll = setInterval(() => {
+        attempts++;
+        if (window.missionMap && window.missionMap.size > 0 && window.excelData && window.excelData.length > 0) {
+          clearInterval(poll);
+          missionPill?.classList.remove("needs-file");
+          missionPill?.classList.add("loaded");
+          if (missionFileLabel) {
+            missionFileLabel.textContent = file.name;
+          }
+          if (idleHintText) {
+            idleHintText.textContent = "Mission loaded — scan a barcode or enter it manually.";
+          }
+          if (counterEl) {
+            counterEl.textContent = `0 / ${window.excelData.length}`;
+          }
+          window.updateDashboard?.();
+          syncProgressPercent();
+        } else if (attempts >= 30 || missionFileInput.value === "") {
+          clearInterval(poll);
+          if (missionFileInput.value === "") {
+            missionPill?.classList.remove("loaded");
+            if (missionFileLabel) missionFileLabel.textContent = "Load Mission";
+          }
+        }
+      }, 80);
+    });
+  }
+
+  // -------------------------
+  // Product Card State & Feedback Sync
+  // -------------------------
+  function cleanStatusLabel(raw) {
+    return String(raw || "")
+      .replace(/^[🟢🔴🟡✅\s]+/u, "")
+      .trim() || "Ready";
+  }
+
+  function checkAllSizesCollected() {
+    if (!sizeOptions) return false;
+    const btns = sizeOptions.querySelectorAll(".size-btn");
+    if (btns.length === 0) return false;
+    return Array.from(btns).every((btn) => btn.classList.contains("collected"));
+  }
+
+  function syncProductImage() {
+    if (!productImage || !productImageWrap || !productDetailsContent || !itemCodeValue) return;
+
+    const itemCode = itemCodeValue.textContent.trim();
+    const imageUrl = officialProductImages[itemCode];
+
+    if (!imageUrl) {
+      productImage.onload = null;
+      productImage.onerror = null;
+      productImage.removeAttribute("src");
+      productImageWrap.hidden = true;
+      productDetailsContent.classList.remove("has-product-image");
+      return;
+    }
+
+    if (productImage.dataset.source === imageUrl && productImage.complete && productImage.naturalWidth > 0) {
+      productImageWrap.hidden = false;
+      productDetailsContent.classList.add("has-product-image");
+      return;
+    }
+
+    productImageWrap.hidden = true;
+    productDetailsContent.classList.remove("has-product-image");
+    productImage.dataset.source = imageUrl;
+    productImage.alt = `MINI TOWNTEAM product ${itemCode}`;
+    productImage.onload = () => {
+      productImageWrap.hidden = false;
+      productDetailsContent.classList.add("has-product-image");
+    };
+    productImage.onerror = () => {
+      productImageWrap.hidden = true;
+      productDetailsContent.classList.remove("has-product-image");
+    };
+    productImage.src = imageUrl;
+  }
+
+  window.showCatalogProductPreview = function (itemCode) {
+    const normalizedCode = String(itemCode || "").trim().toUpperCase();
+    if (!officialProductImages[normalizedCode] || !window.barcodeMap) return false;
+
+    const variants = Array.from(window.barcodeMap.values()).filter(
+      (product) => String(product.itemCode || "").trim().toUpperCase() === normalizedCode
+    );
+    if (variants.length === 0) return false;
+
+    const colors = [...new Set(variants.map((product) => product.color).filter(Boolean))];
+    const sizes = [...new Set(variants.map((product) => product.size).filter(Boolean))];
+
+    window.productImagePreviewOnly = true;
+    itemCodeValue.textContent = normalizedCode;
+    document.getElementById("colorValue").textContent = colors.join(", ") || "-----";
+    document.getElementById("sizeValue").textContent = sizes.join(", ") || "-----";
+    optionsBox.style.display = "none";
+    statusEl.className = "";
+    statusEl.textContent = "🟡 CATALOG PREVIEW";
+    renderProductCardState();
+    return true;
+  };
+
+  window.clearCatalogProductPreview = function () {
+    if (!window.productImagePreviewOnly) return;
+    window.productImagePreviewOnly = false;
+    itemCodeValue.textContent = "-----";
+    document.getElementById("colorValue").textContent = "-----";
+    document.getElementById("sizeValue").textContent = "-----";
+    optionsBox.style.display = "none";
+    statusEl.className = "";
+    statusEl.textContent = "🟡 Ready";
+    renderProductCardState();
+  };
+
+  function renderProductCardState() {
+    if (!productCard || !statusEl) return;
+
+    syncProductImage();
+
+    const rawText = statusEl.textContent || "";
+    const cls = statusEl.className || "";
+    const hasLookup =
+      itemCodeValue &&
+      itemCodeValue.textContent.trim() !== "" &&
+      itemCodeValue.textContent.trim() !== "-----" &&
+      optionsBox &&
+      (optionsBox.style.display !== "none" || window.productImagePreviewOnly === true);
+
+    const allCollected = hasLookup && checkAllSizesCollected();
+    const isFound = cls.includes("found");
+    const isNotFound = cls.includes("not-found");
+    const isCollectedMsg = rawText.includes("Collected");
+
+    // Clean leading emoji from status text without triggering infinite observer loops
+    const cleaned = cleanStatusLabel(rawText);
+    const displayLabel =
+      isFound && !isCollectedMsg && cleaned.toUpperCase() === "FOUND"
+        ? "ITEM FOUND"
+        : cleaned;
+
+    if (statusEl.textContent !== displayLabel) {
+      isSyncingStatus = true;
+      statusEl.textContent = displayLabel;
+      isSyncingStatus = false;
+    }
+
+    if (isNotFound) {
+      productCard.dataset.state = "not-found";
+      if (statusBadgeIcon) statusBadgeIcon.innerHTML = ICONS.notFound;
+      if (matchTag) {
+        matchTag.hidden = false;
+        matchTag.textContent = rawText.includes("BARCODE") ? "Unmatched" : "Not in Mission";
+      }
+      if (notFoundTitle) {
+        notFoundTitle.textContent = rawText.includes("BARCODE")
+          ? "Barcode Not Found"
+          : "Item Not in Mission";
+      }
+      if (notFoundSubtitle) {
+        notFoundSubtitle.textContent = rawText.includes("BARCODE")
+          ? "Barcode not recognized in the master product database."
+          : "This product is not included in the loaded mission file.";
+      }
+      if (productIdleState) productIdleState.hidden = true;
+      if (notFoundBanner) notFoundBanner.hidden = false;
+      if (alreadyScannedBanner) alreadyScannedBanner.hidden = true;
+      if (productDetailsBody) productDetailsBody.hidden = true;
+      return;
+    }
+
+    if (allCollected && !isCollectedMsg) {
+      productCard.dataset.state = "already";
+      if (statusBadgeIcon) statusBadgeIcon.innerHTML = ICONS.already;
+      if (matchTag) {
+        matchTag.hidden = false;
+        matchTag.textContent = "Already Scanned";
+      }
+      if (productIdleState) productIdleState.hidden = true;
+      if (notFoundBanner) notFoundBanner.hidden = true;
+      if (alreadyScannedBanner) alreadyScannedBanner.hidden = false;
+      if (productDetailsBody) productDetailsBody.hidden = false;
+      return;
+    }
+
+    if (isFound || hasLookup) {
+      productCard.dataset.state = isFound ? "found" : "idle";
+      if (statusBadgeIcon) {
+        statusBadgeIcon.innerHTML = isFound ? ICONS.found : ICONS.idle;
+      }
+      if (matchTag) {
+        const isCatalogPreview = window.productImagePreviewOnly === true;
+        matchTag.hidden = !isFound && !isCatalogPreview;
+        if (isCatalogPreview) {
+          matchTag.textContent = "Catalog preview";
+        } else if (isFound) {
+          matchTag.textContent = isCollectedMsg ? "Collected" : "Matched";
+        }
+      }
+      if (productIdleState) productIdleState.hidden = true;
+      if (notFoundBanner) notFoundBanner.hidden = true;
+      if (alreadyScannedBanner) alreadyScannedBanner.hidden = true;
+      if (productDetailsBody) productDetailsBody.hidden = false;
+      return;
+    }
+
+    // Default idle state: never show ITEM FOUND or product info
+    productCard.dataset.state = "idle";
+    if (statusBadgeIcon) statusBadgeIcon.innerHTML = ICONS.idle;
+    if (matchTag) matchTag.hidden = true;
+    if (productIdleState) productIdleState.hidden = false;
+    if (notFoundBanner) notFoundBanner.hidden = true;
+    if (alreadyScannedBanner) alreadyScannedBanner.hidden = true;
+    if (productDetailsBody) productDetailsBody.hidden = true;
+  }
+
+  if (statusEl) {
+    const statusObserver = new MutationObserver(() => {
+      if (isSyncingStatus) return;
+      renderProductCardState();
+    });
+    statusObserver.observe(statusEl, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+  }
+
+  if (sizeOptions) {
+    const sizeObserver = new MutationObserver(() => {
+      renderProductCardState();
+    });
+    sizeObserver.observe(sizeOptions, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+  }
+
+  // -------------------------
+  // Counter Bump & History Recording
+  // -------------------------
+  if (counterEl) {
+    const counterObserver = new MutationObserver(() => {
+      syncProgressPercent();
+      counterEl.classList.remove("counter-bump");
+      void counterEl.offsetWidth;
+      counterEl.classList.add("counter-bump");
+      setTimeout(() => counterEl.classList.remove("counter-bump"), 240);
+    });
+    counterObserver.observe(counterEl, { childList: true, characterData: true, subtree: true });
+  }
+
+  const origUpdateDashboard = window.updateDashboard;
+  if (typeof origUpdateDashboard === "function") {
+    window.updateDashboard = function (...args) {
+      origUpdateDashboard.apply(this, args);
+      syncProgressPercent();
+    };
+  }
+
+  function renderHistoryList() {
+    if (!historyList || !historyEmptyState) return;
+    if (historyEntries.length === 0) {
+      historyList.hidden = true;
+      historyEmptyState.hidden = false;
+      if (historyTabCount) historyTabCount.hidden = true;
+      return;
+    }
+
+    historyEmptyState.hidden = true;
+    historyList.hidden = false;
+
+    if (historyTabCount) {
+      historyTabCount.hidden = false;
+      historyTabCount.textContent = String(historyEntries.length);
+    }
+
+    if (historySummaryText) {
+      historySummaryText.textContent = `${historyEntries.length} item${historyEntries.length === 1 ? "" : "s"} confirmed in this session.`;
+    }
+
+    const fragment = document.createDocumentFragment();
+    historyEntries.forEach((entry) => {
+      const li = document.createElement("li");
+      li.className = "history-item";
+      li.innerHTML = `
+        <div class="history-item-main">
+          <span class="history-item-badge" aria-hidden="true">${ICONS.found}</span>
+          <div class="history-item-info">
+            <div class="history-item-code"></div>
+            <div class="history-item-sub"></div>
+          </div>
+        </div>
+        <span class="history-item-time"></span>
+      `;
+      li.querySelector(".history-item-code").textContent = entry.itemCode;
+      li.querySelector(".history-item-sub").textContent = entry.details;
+      li.querySelector(".history-item-time").textContent = entry.time;
+      fragment.appendChild(li);
+    });
+
+    historyList.replaceChildren(fragment);
+  }
+
+  const origUpdateLastScanned = window.updateLastScanned;
+  if (typeof origUpdateLastScanned === "function") {
+    window.updateLastScanned = function (text, ...rest) {
+      origUpdateLastScanned.call(this, text, ...rest);
+
+      const clean = String(text || "").trim();
+      if (clean && clean !== "-----") {
+        const knownCode = itemCodeValue?.textContent?.trim();
+        const colorEl = document.getElementById("colorValue");
+        const knownColor = colorEl?.textContent?.trim();
+
+        let itemCode = clean;
+        let details = "Confirmed item";
+
+        if (knownCode && knownCode !== "-----" && knownColor && knownColor !== "-----") {
+          const prefix = `${knownCode}-${knownColor}-`;
+          if (clean.startsWith(prefix)) {
+            itemCode = knownCode;
+            const size = clean.slice(prefix.length);
+            details = `Color: ${knownColor} · Size: ${size}`;
+          }
+        } else {
+          const parts = clean.split("-");
+          if (parts.length >= 3) {
+            itemCode = parts.slice(0, -2).join("-");
+            details = `Color: ${parts[parts.length - 2]} · Size: ${parts[parts.length - 1]}`;
+          }
+        }
+
+        const time = new Date().toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+        });
+
+        historyEntries.unshift({ itemCode, details, time });
+        renderHistoryList();
+      }
+    };
+  }
+
+  // Initial state render
+  renderProductCardState();
+  syncProgressPercent();
+  renderHistoryList();
+});

@@ -89,15 +89,37 @@ window.searchBarcode = function (barcode) {
 
     }
 
+    const normalizedInput = barcode.toUpperCase();
+    let catalogCode = "";
+    for (const product of window.barcodeMap.values()) {
+        if (String(product.itemCode || "").trim().toUpperCase() === normalizedInput) {
+            catalogCode = product.itemCode;
+            break;
+        }
+    }
+
+    if (catalogCode && window.showCatalogProductPreview?.(catalogCode)) {
+        barcodeInput.value = "";
+        barcodeInput.focus();
+        return;
+    }
+
+    window.clearCatalogProductPreview?.();
+    const product = window.barcodeMap.get(barcode);
+
     if (window.missionMap.size === 0) {
+
+        if (product && window.showCatalogProductPreview?.(product.itemCode)) {
+            barcodeInput.value = "";
+            barcodeInput.focus();
+            return;
+        }
 
         alert("Please upload Mission file first.");
 
         return;
 
     }
-
-    const product = window.barcodeMap.get(barcode);
 
     if (!product) {
 
@@ -122,6 +144,12 @@ window.searchBarcode = function (barcode) {
     const missionItems = window.missionMap.get(itemCode);
 
     if (!missionItems) {
+
+        if (window.showCatalogProductPreview?.(itemCode)) {
+            barcodeInput.value = "";
+            barcodeInput.focus();
+            return;
+        }
 
         itemCodeValue.textContent = "-----";
         colorValue.textContent = "-----";
