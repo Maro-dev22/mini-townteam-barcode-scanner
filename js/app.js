@@ -6,6 +6,7 @@ const counterText = document.getElementById("counter");
 const itemCodeValue = document.getElementById("itemCodeValue");
 const colorValue = document.getElementById("colorValue");
 const sizeValue = document.getElementById("sizeValue");
+const toValue = document.getElementById("toValue");
 const optionsBox = document.getElementById("optionsBox");
 const colorOptions = document.getElementById("colorOptions");
 const sizeOptions = document.getElementById("sizeOptions");
@@ -18,13 +19,13 @@ let currentColor = "";
 let collected = 0;
 
 // هنستخدمها بعدين لما يبقى الاختيار بالكود + اللون + المقاس
-const scannedItems = new Set();
+const scannedItems = new Map();
 
 // =========================
 // Dashboard & Progress UI
 // =========================
 window.updateDashboard = function() {
-    const total = window.excelData ? window.excelData.length : 0;
+    const total = window.missionTotalRequired || (window.excelData ? window.excelData.length : 0);
     const remaining = Math.max(0, total - collected);
     
     const progressBar = document.getElementById("progressBar");
@@ -126,6 +127,7 @@ window.searchBarcode = function (barcode) {
         itemCodeValue.textContent = "-----";
         colorValue.textContent = "-----";
         sizeValue.textContent = "-----";
+        if (toValue) toValue.textContent = "-----";
 
         optionsBox.style.display = "none";
 
@@ -154,6 +156,7 @@ window.searchBarcode = function (barcode) {
         itemCodeValue.textContent = "-----";
         colorValue.textContent = "-----";
         sizeValue.textContent = "-----";
+        if (toValue) toValue.textContent = "-----";
 
         optionsBox.style.display = "none";
 
@@ -170,15 +173,14 @@ window.searchBarcode = function (barcode) {
     itemCodeValue.textContent = itemCode;
     colorValue.textContent = "-----";
     sizeValue.textContent = "-----";
+    if (toValue) toValue.textContent = "-----";
 
     currentResults = missionItems;
     currentColor = "";
 
-    const sizeView = missionItems.map(item => ({
-        ...item,
-        Color: item.color,
-        Size: item.size
-    }));
+    // Keep the original mission item references so scan counts survive every
+    // redraw of the size selector and the To getter remains available.
+    const sizeView = missionItems;
 
     colorOptions.innerHTML = "";
     sizeOptions.innerHTML = "";
@@ -248,21 +250,23 @@ confirmBtn.style.display = "block";
 
     const sizes = [...new Set(
         results
-            .filter(item => item.Color === color)
-            .map(item => item.Size)
+            .filter(item => item.color === color)
+            .map(item => item.size)
     )];
 
     sizes.forEach(size => {
 
         const btn = document.createElement("button");
 
-        btn.textContent = size;
+        const variant = results.find(item => item.size === size && item.color === color);
+        btn.textContent = variant ? `${size} (${variant.scannedQty}/${variant.requiredQty})` : size;
 
         btn.className = "size-btn";
+        btn.dataset.size = String(size);
 
      const key = `${itemCodeValue.textContent}-${color}-${size}`;
 
-if (scannedItems.has(key)) {
+if (variant && variant.scannedQty >= variant.requiredQty) {
 
     btn.classList.add("collected");
 
@@ -283,6 +287,7 @@ if (scannedItems.has(key)) {
         btn.classList.add("selected");
 
         selectedCount++;
+        if (variant && toValue) toValue.textContent = variant.to || "-----";
 
     } else {
 
@@ -354,15 +359,26 @@ setTimeout(()=>{
 
 },2000);
 
-        const key = `${itemCodeValue.textContent}-${currentColor}-${btn.textContent}`;
-
-        scannedItems.add(key);
+        const size = btn.dataset.size || btn.textContent.split(" ")[0];
+        const variant = currentResults.find(item => item.size === size && item.color === currentColor);
+        if (!variant || variant.scannedQty >= variant.requiredQty) return;
+        variant.scannedQty++;
+        const key = `${itemCodeValue.textContent}-${currentColor}-${size}`;
+        scannedItems.set(key, variant.scannedQty);
 
         btn.classList.remove("selected");
 
         btn.classList.add("collected");
 
-        btn.disabled=true;
+        btn.textContent = `${size} (${variant.scannedQty}/${variant.requiredQty})`;
+        if (variant.scannedQty >= variant.requiredQty) {
+          btn.classList.add("collected");
+          btn.disabled = true;
+        } else {
+          btn.dataset.selected = "false";
+          btn.classList.remove("collected");
+        }
+        if (toValue) toValue.textContent = variant.to || "-----";
 
         collected++;
         window.updateDashboard();
@@ -371,7 +387,7 @@ setTimeout(()=>{
     });
 
     counterText.textContent =
-    `${collected} / ${window.excelData.length}`;
+    `${collected} / ${window.missionTotalRequired || window.excelData.length}`;
 
 });
 
@@ -393,20 +409,12 @@ if (exportBtn) {
 
         setTimeout(() => {
             try {
-                const remainingData = [];
-
-                for (let i = 0; i < window.excelData.length; i++) {
-                    const row = window.excelData[i];
-                    const itemCode = String(row["Item Code"] || "").trim();
-                    const color = String(row["Color"] || "").trim();
-                    const size = String(row["Size"] || "").trim();
-                    
-                    const key = `${itemCode}-${color}-${size}`;
-
-                    if (!scannedItems.has(key)) {
-                        remainingData.push(row);
-                    }
-                }
+                const remainingData = (window.missionItems || [])
+                    .filter(item => item.scannedQty < item.requiredQty)
+                    .map(item => ({
+                        ...item.sourceRow,
+                        Qty: item.requiredQty - item.scannedQty
+                    }));
 
                 if (remainingData.length === 0) {
                     alert("Mission Completed.\nNothing to export.");
@@ -416,7 +424,9 @@ if (exportBtn) {
                 }
 
                 // Create a new worksheet keeping original headers
-                const ws = XLSX.utils.json_to_sheet(remainingData, { header: window.missionHeaders });
+                const exportHeaders = [...new Set([...(window.missionHeaders || []), "Qty"])]
+                    .filter(Boolean);
+                const ws = XLSX.utils.json_to_sheet(remainingData, { header: exportHeaders });
 
                 // Create a new workbook
                 const wb = XLSX.utils.book_new();

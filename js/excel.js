@@ -10,6 +10,8 @@ const missionFile = document.getElementById("missionFile");
 
 window.barcodeMap = new Map();
 window.missionMap = new Map();
+window.missionItems = [];
+window.missionTotalRequired = 0;
 window.excelData = [];
 window.missionFileName = "";
 window.missionSheetName = "Sheet1";
@@ -100,6 +102,8 @@ function readMissionFile(event) {
         }
 
         window.missionMap.clear();
+        window.missionItems = [];
+        const variants = new Map();
 
         rows.forEach(row => {
 
@@ -115,16 +119,27 @@ function readMissionFile(event) {
 
             }
 
-            window.missionMap.get(itemCode).push({
-
-                color,
-                size
-
-            });
+            const qtyHeader = Object.keys(row).find(key => ["qty", "quantity", "required qty"].includes(key.trim().toLowerCase()));
+            const parsedQty = Number(qtyHeader ? row[qtyHeader] : 1);
+            const qty = Number.isInteger(parsedQty) && parsedQty > 0 ? parsedQty : 1;
+            const toHeader = Object.keys(row).find(key => ["to", "destination", "store_name-t"].includes(key.trim().toLowerCase()));
+            const to = String(toHeader ? row[toHeader] || "" : "").trim();
+            const key = `${itemCode}|${color}|${size}`;
+            let variant = variants.get(key);
+            if (!variant) {
+                variant = { itemCode, color, size, requiredQty: 0, scannedQty: 0, toDestinations: [], sourceRow: { ...row, "Item Code": itemCode, Color: color, Size: size } };
+                Object.defineProperty(variant, "to", { get() { return [...new Set(this.toDestinations)].join(" / "); } });
+                variants.set(key, variant);
+                window.missionItems.push(variant);
+                window.missionMap.get(itemCode).push(variant);
+            }
+            variant.requiredQty += qty;
+            if (to && !variant.toDestinations.includes(to)) variant.toDestinations.push(to);
 
         });
 
         window.excelData = rows;
+        window.missionTotalRequired = window.missionItems.reduce((sum, item) => sum + item.requiredQty, 0);
 
         console.log("Mission Products:", window.missionMap.size);
 
