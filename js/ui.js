@@ -38,7 +38,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const viewTabs = document.querySelectorAll(".view-tab[data-tab]");
   const scannerView = document.getElementById("scanner");
   const historyView = document.getElementById("history");
+  const remainingView = document.getElementById("remaining");
   const backToScannerBtn = document.getElementById("backToScannerBtn");
+  const returnScannerButtons = document.querySelectorAll("[data-return-scanner]");
   const lastScannedBtn = document.getElementById("lastScannedBtn");
   const brandLink = document.querySelector(".brand[data-nav='scanner']");
 
@@ -77,6 +79,10 @@ document.addEventListener("DOMContentLoaded", () => {
   const historyEmptyState = document.getElementById("historyEmptyState");
   const historyTabCount = document.getElementById("historyTabCount");
   const historySummaryText = document.getElementById("historySummaryText");
+  const remainingGroups = document.getElementById("remainingGroups");
+  const remainingEmptyState = document.getElementById("remainingEmptyState");
+  const remainingSummaryText = document.getElementById("remainingSummaryText");
+  const remainingTabCount = document.getElementById("remainingTabCount");
 
   const historyEntries = [];
   let isSyncingStatus = false;
@@ -94,10 +100,12 @@ document.addEventListener("DOMContentLoaded", () => {
   };
 
   // -------------------------
-  // View Switching (Scanner / History)
+  // View Switching (Scanner / History / Remaining)
   // -------------------------
   function switchView(target) {
+    const isScanner = target === "scanner";
     const isHistory = target === "history";
+    const isRemaining = target === "remaining";
     if (appFrame) {
       appFrame.dataset.activeView = target;
     }
@@ -112,11 +120,13 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     });
 
-    if (scannerView && historyView) {
-      scannerView.hidden = isHistory;
-      scannerView.classList.toggle("active", !isHistory);
+    if (scannerView && historyView && remainingView) {
+      scannerView.hidden = !isScanner;
+      scannerView.classList.toggle("active", isScanner);
       historyView.hidden = !isHistory;
       historyView.classList.toggle("active", isHistory);
+      remainingView.hidden = !isRemaining;
+      remainingView.classList.toggle("active", isRemaining);
     }
   }
 
@@ -125,6 +135,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   backToScannerBtn?.addEventListener("click", () => switchView("scanner"));
+  returnScannerButtons.forEach((button) => button.addEventListener("click", () => switchView("scanner")));
   lastScannedBtn?.addEventListener("click", () => switchView("history"));
   brandLink?.addEventListener("click", (e) => {
     e.preventDefault();
@@ -216,6 +227,7 @@ document.addEventListener("DOMContentLoaded", () => {
             counterEl.textContent = `0 / ${window.excelData.length}`;
           }
           window.updateDashboard?.();
+          renderRemaining();
           syncProgressPercent();
         } else if (attempts >= 30 || missionFileInput.value === "") {
           clearInterval(poll);
@@ -461,7 +473,121 @@ document.addEventListener("DOMContentLoaded", () => {
     window.updateDashboard = function (...args) {
       origUpdateDashboard.apply(this, args);
       syncProgressPercent();
+      renderRemaining();
     };
+  }
+
+  function renderRemaining() {
+    if (!remainingGroups || !remainingEmptyState) return;
+
+    const missionItems = Array.isArray(window.missionItems) ? window.missionItems : [];
+    const remainingItems = missionItems
+      .map((item) => ({
+        item,
+        quantity: Math.max(0, Number(item.requiredQty || 0) - Number(item.scannedQty || 0)),
+      }))
+      .filter((entry) => entry.quantity > 0);
+    const totalRemaining = remainingItems.reduce((sum, entry) => sum + entry.quantity, 0);
+    const groups = new Map();
+
+    remainingItems.forEach((entry) => {
+      const itemCode = String(entry.item.itemCode || "").trim();
+      const groupMatch = itemCode.match(/^[A-Za-z]+/);
+      const groupName = (groupMatch ? groupMatch[0] : itemCode || "Other").toUpperCase();
+      if (!groups.has(groupName)) groups.set(groupName, []);
+      groups.get(groupName).push(entry);
+    });
+
+    if (remainingTabCount) {
+      remainingTabCount.hidden = totalRemaining === 0;
+      remainingTabCount.textContent = String(totalRemaining);
+    }
+
+    if (remainingSummaryText) {
+      if (missionItems.length === 0) {
+        remainingSummaryText.textContent = "Load a mission to see remaining quantities by product group.";
+      } else if (totalRemaining === 0) {
+        remainingSummaryText.textContent = "Mission complete — no items remaining.";
+      } else {
+        remainingSummaryText.textContent = `${totalRemaining} piece${totalRemaining === 1 ? "" : "s"} remaining across ${groups.size} product group${groups.size === 1 ? "" : "s"}.`;
+      }
+    }
+
+    if (remainingItems.length === 0) {
+      remainingGroups.replaceChildren();
+      remainingGroups.hidden = true;
+      remainingEmptyState.hidden = false;
+      const heading = remainingEmptyState.querySelector("h3");
+      const message = remainingEmptyState.querySelector("p");
+      if (missionItems.length === 0) {
+        if (heading) heading.textContent = "No mission loaded";
+        if (message) message.textContent = "Load a mission file to view remaining items.";
+      } else {
+        if (heading) heading.textContent = "Mission complete";
+        if (message) message.textContent = "All required pieces have been scanned.";
+      }
+      return;
+    }
+
+    remainingEmptyState.hidden = true;
+    remainingGroups.hidden = false;
+    const fragment = document.createDocumentFragment();
+    [...groups.entries()]
+      .map(([name, entries]) => ({
+        name,
+        entries: entries.sort((a, b) =>
+          String(a.item.itemCode).localeCompare(String(b.item.itemCode)) ||
+          String(a.item.color).localeCompare(String(b.item.color)) ||
+          String(a.item.size).localeCompare(String(b.item.size))
+        ),
+        quantity: entries.reduce((sum, entry) => sum + entry.quantity, 0),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .forEach((group) => {
+        const details = document.createElement("details");
+        details.className = "remaining-group";
+
+        const summary = document.createElement("summary");
+        summary.className = "remaining-group-summary";
+
+        const info = document.createElement("span");
+        info.className = "remaining-group-info";
+        const name = document.createElement("strong");
+        name.textContent = group.name;
+        const meta = document.createElement("span");
+        meta.textContent = `${group.entries.length} remaining variant${group.entries.length === 1 ? "" : "s"}`;
+        info.append(name, meta);
+
+        const quantity = document.createElement("span");
+        quantity.className = "remaining-group-quantity";
+        quantity.textContent = `${group.quantity} left`;
+        summary.append(info, quantity);
+        details.appendChild(summary);
+
+        const list = document.createElement("ul");
+        list.className = "remaining-item-list";
+        group.entries.forEach(({ item, quantity: itemQuantity }) => {
+          const row = document.createElement("li");
+          row.className = "remaining-item-row";
+          const itemInfo = document.createElement("span");
+          itemInfo.className = "remaining-item-info";
+          const code = document.createElement("strong");
+          code.textContent = item.itemCode || "-----";
+          const variant = document.createElement("span");
+          variant.textContent = [item.color, item.size, item.to ? `To: ${item.to}` : ""]
+            .filter(Boolean)
+            .join(" · ");
+          itemInfo.append(code, variant);
+          const count = document.createElement("span");
+          count.className = "remaining-item-quantity";
+          count.textContent = `× ${itemQuantity}`;
+          row.append(itemInfo, count);
+          list.appendChild(row);
+        });
+        details.appendChild(list);
+        fragment.appendChild(details);
+      });
+    remainingGroups.replaceChildren(fragment);
   }
 
   function renderHistoryList() {
@@ -553,4 +679,5 @@ document.addEventListener("DOMContentLoaded", () => {
   renderProductCardState();
   syncProgressPercent();
   renderHistoryList();
+  renderRemaining();
 });

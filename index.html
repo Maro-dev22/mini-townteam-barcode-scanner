@@ -37,6 +37,10 @@
             <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
             <span>History</span><span class="tab-count" id="historyTabCount" hidden>0</span>
           </button>
+          <button type="button" class="view-tab" data-tab="remaining">
+            <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></svg>
+            <span>Remaining</span><span class="tab-count" id="remainingTabCount" hidden>0</span>
+          </button>
         </nav>
 
       <main class="app-main">
@@ -109,6 +113,11 @@
         <section class="app-view history-view" id="history" aria-label="Scan history" hidden>
           <div class="history-header"><div><span class="history-eyebrow">MINI TOWNTEAM</span><h1>Scan History</h1><p id="historySummaryText">Your confirmed items from this session will appear here.</p></div><button type="button" id="backToScannerBtn" class="back-scanner-btn">← Back to Scanner</button></div>
           <div class="history-panel"><div class="history-panel-heading"><div><h2>Collected items</h2><p>Items confirmed during this scan session.</p></div></div><div class="history-empty-state" id="historyEmptyState"><span class="history-empty-icon" aria-hidden="true">◷</span><h3>No scans yet</h3><p>Confirmed items will be listed here.</p></div><ul class="history-list" id="historyList" hidden></ul></div>
+        </section>
+
+        <section class="app-view history-view remaining-view" id="remaining" aria-label="Remaining mission items" hidden>
+          <div class="history-header"><div><span class="history-eyebrow">MISSION OVERVIEW</span><h1>Remaining Items</h1><p id="remainingSummaryText">Load a mission to see the remaining quantities by product group.</p></div><button type="button" class="back-scanner-btn" data-return-scanner>← Back to Scanner</button></div>
+          <div class="history-panel remaining-panel"><div class="history-panel-heading"><div><h2>Remaining by product group</h2><p>Open a group to see its item codes, colors, sizes, and quantities.</p></div></div><div class="history-empty-state" id="remainingEmptyState"><span class="history-empty-icon" aria-hidden="true">▤</span><h3>No mission loaded</h3><p>Load a mission file to view remaining items.</p></div><div class="remaining-groups" id="remainingGroups" hidden></div></div>
         </section>
       </main>
       </div>
