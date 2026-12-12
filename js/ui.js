@@ -87,10 +87,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const historyEntries = [];
   let isSyncingStatus = false;
 
-  // Official MINI TOWNTEAM product image test, keyed by the resolved Item Code.
-  const officialProductImages = {
-    "SHO26SSFH78198MB1": "https://mini-townteam.com/cdn/shop/files/4_6ba8e9b5-2d03-4e36-a166-9118cdacaa8a.jpg?v=1781102645",
-  };
+  const productImageCache = new Map();
+  const productImageRequests = new Map();
 
   const ICONS = {
     idle: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`,
@@ -260,32 +258,65 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!productImage || !productImageWrap || !productDetailsContent || !itemCodeValue) return;
 
     const itemCode = itemCodeValue.textContent.trim();
-    const imageUrl = officialProductImages[itemCode];
-
-    if (!imageUrl) {
+    const hideProductImage = () => {
       productImage.onload = null;
       productImage.onerror = null;
       productImage.removeAttribute("src");
       productImageWrap.hidden = true;
       productDetailsContent.classList.remove("has-product-image");
+    };
+
+    if (!itemCode || itemCode === "-----") {
+      hideProductImage();
       return;
     }
 
-    if (productImage.dataset.source === imageUrl && productImage.complete && productImage.naturalWidth > 0) {
-      productImageWrap.hidden = false;
-      productDetailsContent.classList.add("has-product-image");
+    if (productImageCache.has(itemCode)) {
+      const imageUrl = productImageCache.get(itemCode);
+      if (imageUrl) {
+        if (productImage.dataset.source === imageUrl && productImage.complete && productImage.naturalWidth > 0) {
+          productImageWrap.hidden = false;
+          productDetailsContent.classList.add("has-product-image");
+          return;
+        }
+        loadProductImage(imageUrl, itemCode);
+      } else {
+        hideProductImage();
+      }
       return;
     }
 
+    hideProductImage();
+    if (productImageRequests.has(itemCode)) return;
+
+    const request = fetch(`/api/product-image?code=${encodeURIComponent(itemCode)}`)
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => {
+        const imageUrl = data && data.itemCode === itemCode && typeof data.imageUrl === "string"
+          ? data.imageUrl
+          : "";
+        productImageCache.set(itemCode, imageUrl);
+        if (itemCodeValue.textContent.trim() === itemCode && imageUrl) {
+          loadProductImage(imageUrl, itemCode);
+        }
+      })
+      .catch(() => productImageCache.set(itemCode, ""))
+      .finally(() => productImageRequests.delete(itemCode));
+    productImageRequests.set(itemCode, request);
+  }
+
+  function loadProductImage(imageUrl, itemCode) {
     productImageWrap.hidden = true;
     productDetailsContent.classList.remove("has-product-image");
     productImage.dataset.source = imageUrl;
     productImage.alt = `MINI TOWNTEAM product ${itemCode}`;
     productImage.onload = () => {
+      if (itemCodeValue.textContent.trim() !== itemCode) return;
       productImageWrap.hidden = false;
       productDetailsContent.classList.add("has-product-image");
     };
     productImage.onerror = () => {
+      productImageCache.set(itemCode, "");
       productImageWrap.hidden = true;
       productDetailsContent.classList.remove("has-product-image");
     };
@@ -294,7 +325,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   window.showCatalogProductPreview = function (itemCode) {
     const normalizedCode = String(itemCode || "").trim().toUpperCase();
-    if (!officialProductImages[normalizedCode] || !window.barcodeMap) return false;
+    if (!window.barcodeMap) return false;
 
     const variants = Array.from(window.barcodeMap.values()).filter(
       (product) => String(product.itemCode || "").trim().toUpperCase() === normalizedCode
