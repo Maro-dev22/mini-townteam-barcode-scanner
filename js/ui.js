@@ -68,6 +68,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const itemCodeValue = document.getElementById("itemCodeValue");
   const productImageWrap = document.getElementById("productImageWrap");
   const productImage = document.getElementById("productImage");
+  const productImageModal = document.getElementById("productImageModal");
+  const enlargedProductImage = document.getElementById("enlargedProductImage");
+  const closeProductImageModal = document.getElementById("closeProductImageModal");
   const productDetailsContent = document.querySelector(".product-details-content");
   const optionsBox = document.getElementById("optionsBox");
   const sizeOptions = document.getElementById("sizeOptions");
@@ -86,6 +89,41 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const historyEntries = [];
   let isSyncingStatus = false;
+
+  function openProductImageModal() {
+    if (!productImage?.src || !enlargedProductImage || !productImageModal) return;
+    enlargedProductImage.src = productImage.src;
+    enlargedProductImage.alt = productImage.alt;
+    productImageModal.hidden = false;
+    document.body.classList.add("image-modal-open");
+    closeProductImageModal?.focus();
+  }
+
+  function closeProductImageViewer() {
+    if (!productImageModal || productImageModal.hidden) return;
+    productImageModal.hidden = true;
+    enlargedProductImage?.removeAttribute("src");
+    document.body.classList.remove("image-modal-open");
+    productImage?.focus();
+  }
+
+  productImage?.addEventListener("click", openProductImageModal);
+  productImage?.setAttribute("tabindex", "0");
+  productImage?.setAttribute("role", "button");
+  productImage?.setAttribute("aria-label", "Enlarge product image");
+  productImage?.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      openProductImageModal();
+    }
+  });
+  closeProductImageModal?.addEventListener("click", closeProductImageViewer);
+  productImageModal?.addEventListener("click", (event) => {
+    if (event.target === productImageModal) closeProductImageViewer();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeProductImageViewer();
+  });
 
   const productImageCache = new Map();
   const productImageRequests = new Map();
