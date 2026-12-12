@@ -176,23 +176,10 @@ window.searchBarcode = function (barcode) {
         normalizeVariantValue(item.size) === normalizeVariantValue(product.size)
     );
 
-    if (!exactVariant) {
-        itemCodeValue.textContent = itemCode;
-        colorValue.textContent = product.color || "-----";
-        sizeValue.textContent = product.size || "-----";
-        if (toValue) toValue.textContent = "-----";
-        optionsBox.style.display = "none";
-        setStatus("🔴 VARIANT NOT IN MISSION", "not-found");
-        window.onScanError?.();
-        barcodeInput.value = "";
-        barcodeInput.focus();
-        return;
-    }
-
     itemCodeValue.textContent = itemCode;
     colorValue.textContent = "-----";
     sizeValue.textContent = "-----";
-    if (toValue) toValue.textContent = exactVariant.to || "-----";
+    if (toValue) toValue.textContent = exactVariant?.to || "-----";
 
     currentResults = missionItems;
     currentColor = "";
@@ -247,21 +234,23 @@ window.searchBarcode = function (barcode) {
     // The master database maps each barcode to one exact color and size.
     // Preselect that mission variant so the operator does not need to choose
     // it manually after every scan.
-    const exactColorButton = [...colorOptions.querySelectorAll(".color-btn")]
-        .find(button => normalizeVariantValue(button.textContent) === normalizeVariantValue(exactVariant.color));
-    if (exactColorButton) exactColorButton.classList.add("active");
+    if (exactVariant) {
+        const exactColorButton = [...colorOptions.querySelectorAll(".color-btn")]
+            .find(button => normalizeVariantValue(button.textContent) === normalizeVariantValue(exactVariant.color));
+        if (exactColorButton) exactColorButton.classList.add("active");
 
-    showSizes(sizeView, exactVariant.color);
-    const exactSizeButton = [...sizeOptions.querySelectorAll(".size-btn")]
-        .find(button => normalizeVariantValue(button.dataset.size) === normalizeVariantValue(exactVariant.size));
-    colorValue.textContent = exactVariant.color;
-    sizeValue.textContent = exactVariant.size;
-    if (exactSizeButton && !exactSizeButton.disabled) {
-        exactSizeButton.dataset.selected = "true";
-        exactSizeButton.classList.add("selected");
-        selectedCount = 1;
-        confirmBtn.disabled = false;
-        confirmBtn.textContent = "✅ Confirm (1)";
+        showSizes(sizeView, exactVariant.color);
+        const exactSizeButton = [...sizeOptions.querySelectorAll(".size-btn")]
+            .find(button => normalizeVariantValue(button.dataset.size) === normalizeVariantValue(exactVariant.size));
+        colorValue.textContent = exactVariant.color;
+        sizeValue.textContent = exactVariant.size;
+        if (exactSizeButton && !exactSizeButton.disabled) {
+            exactSizeButton.dataset.selected = "true";
+            exactSizeButton.classList.add("selected");
+            selectedCount = 1;
+            confirmBtn.disabled = false;
+            confirmBtn.textContent = "✅ Confirm (1)";
+        }
     }
 
     setStatus("🟢 FOUND", "found");
