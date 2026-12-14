@@ -360,26 +360,36 @@ function onBarcodeDecoded(text, localizationPoints = null) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 window.onScanSuccess = function () {
-    AudioFeedback.success();
-    HapticFeedback.success();
-    VisualFeedback.success();
-    
-    // Close the scanner window automatically after the flash
-    setTimeout(() => {
-        closeCameraOverlay();
-    }, 400); // 400ms allows the 350ms flash animation to finish
+    try {
+        AudioFeedback.success();
+        HapticFeedback.success();
+        VisualFeedback.success();
+    } catch (err) {
+        console.warn("[Scanner] Success feedback unavailable:", err);
+    } finally {
+        // Always close the overlay and stop the camera after a successful decode.
+        // The delay keeps the visual confirmation visible before leaving the camera.
+        setTimeout(() => {
+            closeCameraOverlay();
+            closeScanner().catch(err => console.warn("[Scanner] Camera close failed:", err));
+        }, 400);
+    }
 };
 
 window.onScanError = function () {
-    AudioFeedback.error();
-    HapticFeedback.error();
-    VisualFeedback.error();
-    BarcodeCanvas.clear();
-
-    // Close the scanner window automatically after the flash
-    setTimeout(() => {
-        closeCameraOverlay();
-    }, 600); // 600ms allows the 500ms flash animation to finish
+    try {
+        AudioFeedback.error();
+        HapticFeedback.error();
+        VisualFeedback.error();
+        BarcodeCanvas.clear();
+    } catch (err) {
+        console.warn("[Scanner] Error feedback unavailable:", err);
+    } finally {
+        setTimeout(() => {
+            closeCameraOverlay();
+            closeScanner().catch(err => console.warn("[Scanner] Camera close failed:", err));
+        }, 600);
+    }
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
