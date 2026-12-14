@@ -100,6 +100,7 @@ window.searchBarcode = function (barcode) {
     }
 
     if (catalogCode && window.showCatalogProductPreview?.(catalogCode)) {
+        window.onScanSuccess?.();
         barcodeInput.value = "";
         barcodeInput.focus();
         return;
@@ -111,6 +112,7 @@ window.searchBarcode = function (barcode) {
     if (window.missionMap.size === 0) {
 
         if (product && window.showCatalogProductPreview?.(product.itemCode)) {
+            window.onScanSuccess?.();
             barcodeInput.value = "";
             barcodeInput.focus();
             return;
@@ -148,6 +150,7 @@ window.searchBarcode = function (barcode) {
     if (!missionItems) {
 
         if (window.showCatalogProductPreview?.(itemCode)) {
+            window.onScanSuccess?.();
             barcodeInput.value = "";
             barcodeInput.focus();
             return;
